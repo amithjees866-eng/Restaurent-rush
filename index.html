@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Restaurant Rush</title>
+<style>
+:root{box-sizing:border-box;--bg:#fff7ec;--card:#ffffff;--ink:#3b2a1a;--accent:#e4572e;--ok:#3a9d5d;--bad:#c0392b}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#241a12;--card:#33261a;--ink:#f5e6d3}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:480px;min-height:100vh;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top,0px) 12px env(safe-area-inset-bottom,0px)}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 0;font-weight:700}
+#tickets{display:flex;flex-direction:column;gap:8px;min-height:120px}
+.ticket{background:var(--card);border-radius:12px;padding:10px;box-shadow:0 2px 6px rgba(0,0,0,.1)}
+.chip{display:inline-block;font-size:22px;margin-right:4px}
+.bar{height:6px;background:#ccc;border-radius:3px;overflow:hidden;margin-top:6px}
+.bar div{height:100%;transition:width .1s linear}
+.plate{margin:12px 0;min-height:64px;background:var(--card);border-radius:12px;padding:10px;border:2px dashed #bbb;font-size:26px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:center}
+.plate.shake{animation:shake .3s}
+.plate .hint{font-size:14px;opacity:.6}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#ingredients{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button{font:inherit;border:0;border-radius:12px;padding:12px 8px;background:var(--card);color:var(--ink);box-shadow:0 3px 0 rgba(0,0,0,.15);cursor:pointer;font-weight:600;font-size:15px}
+button:active{transform:translateY(2px);box-shadow:none}
+.ing{font-size:30px;padding:10px 0}
+#clear{background:var(--accent);color:#fff;width:100%;margin-top:10px;padding:14px}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px}
+#overlay.show{display:flex}
+#overlay .box{background:var(--card);color:var(--ink);padding:24px;border-radius:16px;text-align:center;max-width:320px;width:100%}
+#overlay h2{margin:0 0 8px}
+#restart{background:var(--ok);color:#fff;margin-top:12px;padding:14px 24px}
+</style>
+</head>
+<body>
+
+<header>
+  <div id="lives"></div>
+  <div>Level <span id="level">1</span></div>
+  <div>Score <span id="score">0</span></div>
+</header>
+
+<h3 style="margin:8px 0 4px">Orders</h3>
+<div id="tickets"></div>
+
+<h3 style="margin:12px 0 4px">Your plate</h3>
+<div id="plate" class="plate"></div>
+
+<div id="ingredients"></div>
+<button id="clear">Clear plate</button>
+
+<div id="overlay">
+  <div class="box">
+    <h2>Kitchen closed!</h2>
+    <p>Score: <span id="final">0</span> · Dishes served: <span id="servedFinal">0</span></p>
+    <button id="restart">Play again</button>
+  </div>
+</div>
+
+<script>
+const DISHES = {
+  "Burger": ["bun", "patty", "cheese"],
+  "Hot Dog": ["bun", "sausage"],
+  "Salad": ["lettuce", "tomato", "cheese"]
+};
+const EMOJI = { bun: "🍞", patty: "🥩", cheese: "🧀", lettuce: "🥬", tomato: "🍅", sausage: "🌭" };
+const COLORS = { ok: "var(--ok)", bad: "var(--bad)" };
+
+let tickets, plate, lives, score, served, spawnTimer, nextId, over;
+
+const $ = id => document.getElementById(id);
+const ticketsEl = $("tickets"), plateEl = $("plate"), overlay = $("overlay");
+
+function level() { return Math.floor(served / 5) + 1; }
+
+// True if every item in a is available in b (counting duplicates)
+function contains(b, a) {
+  const c = {};
+  a.forEach(x => c[x] = (c[x] || 0) + 1);
+  for (const x of b) {
+    if (c[x]) c[x]--;
+  }
+  return Object.values(c).every(v => v === 0);
+}
+
+function sameItems(a, b) {
+  return a.length === b.length && contains(b, a);
+}
+
+function spawn() {
+  const names = Object.keys(DISHES);
+  const name = names[Math.floor(Math.random() * names.length)];
+  const max = Math.max(12, 30 - (level() - 1) * 2);
+  tickets.push({ id: nextId++, name, items: [...DISHES[name]], left: max, max });
+}
+
+function addIngredient(ing) {
+  if (over) return;
+  plate.push(ing);
+
+  // Mistake: plate no longer fits any open order
+  const fits = tickets.some(t => contains(t.items, plate));
+  if (!fits) {
+    plate = [];
+    plateEl.classList.remove("shake");
+    void plateEl.offsetWidth;
+    plateEl.classList.add("shake");
+    render();
+    return;
+  }
+
+  // Complete an order if the plate matches one exactly
+  const done = tickets.find(t => sameItems(t.items, plate));
+  if (done) {
+    tickets = tickets.filter(t => t !== done);
+    score += 10 + Math.round(done.left);
+    served++;
+    plate = [];
+  }
+  render();
+}
+
+function render() {
+  $("lives").textContent = "❤️".repeat(lives) + "🖤".repeat(3 - lives);
+  $("level").textContent = level();
+  $("score").textContent = score;
+
+  ticketsEl.innerHTML = tickets.length
+    ? tickets.map(t => {
+        const pct = Math.max(0, t.left / t.max * 100);
+        const color = pct < 30 ? COLORS.bad : COLORS.ok;
+        const icons = t.items.map(i => `<span class="chip">${EMOJI[i]}</span>`).join("");
+        return `<div class="ticket"><strong>${t.name}</strong> ${icons}
+          <div class="bar"><div style="width:${pct}%;background:${color}"></div></div></div>`;
+      }).join("")
+    : `<p style="opacity:.6">Waiting for customers…</p>`;
+
+  plateEl.innerHTML = plate.length
+    ? plate.map(i => EMOJI[i]).join(" ")
+    : `<span class="hint">Tap ingredients to build a dish</span>`;
+}
+
+function tick() {
+  if (over) return;
+  tickets.forEach(t => t.left -= 0.1);
+
+  const expired = tickets.filter(t => t.left <= 0);
+  if (expired.length) {
+    tickets = tickets.filter(t => t.left > 0);
+    lives -= expired.length;
+  }
+
+  spawnTimer += 0.1;
+  const gap = Math.max(2.5, 6 - (level() - 1) * 0.5);
+  if (spawnTimer >= gap && tickets.length < 4) {
+    spawn();
+    spawnTimer = 0;
+  }
+
+  if (lives <= 0) {
+    over = true;
+    $("final").textContent = score;
+    $("servedFinal").textContent = served;
+    overlay.classList.add("show");
+  }
+  render();
+}
+
+function buildIngredientButtons() {
+  const wrap = $("ingredients");
+  wrap.innerHTML = "";
+  Object.keys(EMOJI).forEach(ing => {
+    const b = document.createElement("button");
+    b.className = "ing";
+    b.textContent = EMOJI[ing];
+    b.title = ing;
+    b.addEventListener("click", () => addIngredient(ing));
+    wrap.appendChild(b);
+  });
+}
+
+function reset() {
+  tickets = [];
+  plate = [];
+  lives = 3;
+  score = 0;
+  served = 0;
+  spawnTimer = 0;
+  nextId = 1;
+  over = false;
+  overlay.classList.remove("show");
+  spawn();
+  render();
+}
+
+$("clear").addEventListener("click", () => { plate = []; render(); });
+$("restart").addEventListener("click", reset);
+
+buildIngredientButtons();
+reset();
+setInterval(tick, 100);
+</script>
+</body>
+</html>
