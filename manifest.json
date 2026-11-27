@@ -1,1 +1,10 @@
-<link rel="manifest" href="./manifest.json">
+{
+  "name": "Restaurant Rush",
+  "short_name": "Restaurant Rush",
+  "description": "A fun restaurant management game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff"
+}
