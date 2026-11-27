@@ -4,7 +4,9 @@
   "description": "A fun restaurant management game.",
   "start_url": "./",
   "scope": "./",
+  "id": "./",
   "display": "standalone",
+  "orientation": "landscape",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "icons": [
